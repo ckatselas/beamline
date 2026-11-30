@@ -120,7 +120,24 @@ function buildChain() {
   }
 }
 
+// iOS: a tiny silent looping <audio> clip moves the page into the "playback"
+// audio session so sound plays even with the ring/silent switch on (pre-iOS 17).
+let silentEl = null;
+function silentWavURL() {
+  const n = 800, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+  const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+  w(36, 'data'); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
 function initAudio() {
+  try {
+    // iOS 17+: ask for media playback so the silent switch doesn't mute us
+    if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback';
+  } catch (e) {}
   try {
     if (!actx) {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -128,9 +145,32 @@ function initAudio() {
       actx = new AC();
       buildChain();
     }
-    if (actx.state === 'suspended') actx.resume();
+    if (actx.state !== 'running') actx.resume().catch(() => {});
+    // play a one-sample silent buffer inside the tap: unlocks output on older iOS
+    if (!actx.__unlocked) {
+      const b = actx.createBuffer(1, 1, 22050);
+      const src = actx.createBufferSource();
+      src.buffer = b; src.connect(actx.destination); src.start(0);
+      actx.__unlocked = true;
+    }
+  } catch (e) {}
+  try {
+    if (!navigator.audioSession && !silentEl && /iPhone|iPad|iPod/.test(navigator.userAgent)) {
+      silentEl = document.createElement('audio');
+      silentEl.setAttribute('playsinline', '');
+      silentEl.setAttribute('x-webkit-airplay', 'deny');
+      silentEl.loop = true;
+      silentEl.src = silentWavURL();
+      const pr = silentEl.play();
+      if (pr && pr.catch) pr.catch(() => { silentEl = null; });
+    }
   } catch (e) {}
 }
+// any tap or key unlocks/resumes audio (touchend and click count as user gestures on iOS)
+['touchend', 'click', 'keydown'].forEach((ev) => document.addEventListener(ev, () => initAudio(), { passive: true, capture: true }));
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && actx && actx.state !== 'running') { try { actx.resume().catch(() => {}); } catch (e) {} }
+});
 function setMuted(m) {
   muted = m;
   if (out) out.gain.setTargetAtTime(m ? 0 : 0.5, actx.currentTime, 0.02);
