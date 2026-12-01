@@ -32,6 +32,6 @@ h2{font-size:clamp(30px,9vw,52px);font-weight:900;letter-spacing:.08em;color:#ff
 @media (orientation:landscape) and (max-height:500px){
   .app{flex-direction:row;max-width:none}
   .pad{position:absolute;inset:auto 0 0 0;background:none;border:none;pointer-events:none;padding:10px calc(14px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left))}
-  .pad .btn{font:inherit;font-weight:900;border-radius:6px;color:#fff;touch-action:none;display:flex;align-items:center;justify-content:center;letter-spacing:.1em;border:3px solid #fff;transition:transform .04s}
+  .pad .btn{pointer-events:auto;opacity:.9}
   .dir{flex-direction:row}
 }
